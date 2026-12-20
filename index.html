@@ -7,32 +7,38 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 <style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui}
 body{background:#0b141a;color:#e9edef;height:100vh;overflow:hidden}
-#login{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#0b141a}
-.logo{width:84px;height:84px;border-radius:24px;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,168,132,.35)}
-#login h1{font-size:28px;font-weight:800;letter-spacing:-.5px}
+#login{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+.logo{width:84px;height:84px;border-radius:24px;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:18px}
+#login h1{font-size:28px;font-weight:800}
 #login p{color:#8696a0;font-size:14px;margin:8px 0 28px}
 .card{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
 .card input{width:100%;padding:15px 16px;border:1px solid #2a3942;border-radius:14px;background:#202c33;color:#fff;font-size:16px;outline:none}
-.card input:focus{border-color:#00a884}
-.card button{width:100%;padding:15px;border:none;border-radius:14px;background:#00a884;color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:4px}
+.card button{width:100%;padding:15px;border:none;border-radius:14px;background:#00a884;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 .hide{display:flex;align-items:center;justify-content:space-between;background:#202c33;padding:13px 16px;border-radius:14px;color:#aebac1;font-size:14px}
 .hide input{width:20px;height:20px;accent-color:#00a884}
-#chat{display:none;height:100vh;flex-direction:column}
+.page{display:none;height:100vh;flex-direction:column}
 header{background:#202c33;padding:12px 16px;display:flex;align-items:center;gap:12px}
-.av{width:42px;height:42px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:20px}
+.av{width:42px;height:42px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
 header b{font-size:16px}
 header span{font-size:12px;color:#00a884}
-#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;background:#0b141a}
+.back{font-size:22px;cursor:pointer;padding:4px}
+.user{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #222d34;cursor:pointer}
+.user:hover{background:#202c33}
+.user .av{background:#2a3942}
+.user b{font-size:15px}
+.user span{font-size:12px;color:#8696a0;display:block}
+#usersList{flex:1;overflow-y:auto}
+#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:82%;padding:9px 12px;border-radius:16px;font-size:15px;line-height:1.45}
 .me{background:#005c4b;align-self:flex-start;border-bottom-left-radius:4px}
 .other{background:#202c33;align-self:flex-end;border-bottom-right-radius:4px}
-.msg small{display:block;font-size:11px;color:rgba(255,255,255,.55);margin-top:4px;text-align:left}
-.nm{font-size:12px;color:#53bdeb;font-weight:700;margin-bottom:2px}
+.msg small{display:block;font-size:11px;color:rgba(255,255,255,.55);margin-top:4px}
 #bar{display:flex;gap:8px;padding:10px;background:#202c33;align-items:center}
 #bar input{flex:1;padding:13px 16px;border:none;border-radius:24px;background:#2a3942;color:#fff;outline:none;font-size:15px}
 #bar button{width:48px;height:48px;border:none;border-radius:50%;background:#00a884;color:#fff;font-size:19px;cursor:pointer;flex-shrink:0}
+.empty{padding:30px;text-align:center;color:#8696a0;font-size:14px}
 </style>
 </head>
 <body>
@@ -47,11 +53,18 @@ header span{font-size:12px;color:#00a884}
 <button onclick="enter()">دخول</button>
 </div>
 </div>
-<div id="chat">
-<header><div class="av">💬</div><div><b>الدردشة العامة</b><br><span>متصل</span></div></header>
+
+<div id="home" class="page">
+<header><div class="av">💬</div><div><b id="myNameTop">شات اي</b><br><span>اختر شخص للدردشة</span></div></header>
+<div id="usersList"><div class="empty">بانتظار أشخاص...</div></div>
+</div>
+
+<div id="chatPage" class="page">
+<header><span class="back" onclick="back()">‹</span><div class="av" id="chatAv">👤</div><div><b id="chatName">...</b><br><span>متصل</span></div></header>
 <div id="msgs"></div>
 <div id="bar"><input id="text" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div>
 </div>
+
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyA9YHIc6akyfEM5wfXMwGYd3g6AMr2Hblk",
@@ -64,36 +77,69 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-let myName="", myPhone="", myHide=true;
+let myName="", myPhone="", myHide=true, currentChatId="", currentTo="", currentToName="";
 function enter(){
   myPhone=document.getElementById('phone').value.trim();
   myName=document.getElementById('name').value.trim();
   myHide=document.getElementById('hideNum').checked;
   if(!myPhone||!myName){alert('اكتب رقمك واسمك');return;}
   document.getElementById('login').style.display='none';
-  document.getElementById('chat').style.display='flex';
-  loadMsgs();
+  document.getElementById('home').style.display='flex';
+  document.getElementById('myNameTop').innerText=myName;
+  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,last:Date.now()});
+  loadUsers();
 }
-function loadMsgs(){
-  db.ref('messages').limitToLast(200).on('child_added', (snap)=>{
+function loadUsers(){
+  db.ref('users').on('value',snap=>{
+    const list=document.getElementById('usersList');
+    list.innerHTML='';
+    let found=false;
+    snap.forEach(child=>{
+      const u=child.val();
+      if(u.phone===myPhone) return;
+      found=true;
+      const d=document.createElement('div');
+      d.className='user';
+      const show = u.hide ? 'مستخدم' : u.name;
+      const showPhone = u.hide ? '' : '<span>'+u.phone+'</span>';
+      d.innerHTML='<div class="av">👤</div><div><b>'+show+'</b>'+showPhone+'</div>';
+      d.onclick=()=>openChat(u);
+      list.appendChild(d);
+    });
+    if(!found) list.innerHTML='<div class="empty">لسا ما في حدا فاتح<br>افتح التطبيق من جوال تاني وسجل برقم تاني</div>';
+  });
+}
+function openChat(u){
+  currentTo=u.phone; currentToName= u.hide ? 'مستخدم' : u.name;
+  const ids=[myPhone,currentTo].sort();
+  currentChatId=ids.join('_');
+  document.getElementById('home').style.display='none';
+  document.getElementById('chatPage').style.display='flex';
+  document.getElementById('chatName').innerText=currentToName;
+  document.getElementById('msgs').innerHTML='';
+  db.ref('private/'+currentChatId).off();
+  db.ref('private/'+currentChatId).limitToLast(200).on('child_added',snap=>{
     const m=snap.val();
     const div=document.createElement('div');
-    const isMe = m.phone===myPhone;
+    const isMe=m.from===myPhone;
     div.className='msg '+(isMe?'me':'other');
-    let showName = m.hide ? 'مستخدم' : m.name;
-    if(!isMe) div.innerHTML='<div class="nm">'+showName+'</div>'+m.text+'<small>'+m.time+'</small>';
-    else div.innerHTML=m.text+'<small>'+m.time+'</small>';
+    div.innerHTML=m.text+'<small>'+m.time+'</small>';
     document.getElementById('msgs').appendChild(div);
     document.getElementById('msgs').scrollTop=99999;
   });
 }
+function back(){
+  db.ref('private/'+currentChatId).off();
+  document.getElementById('chatPage').style.display='none';
+  document.getElementById('home').style.display='flex';
+}
 function send(){
   const inp=document.getElementById('text');
   const t=inp.value.trim();
-  if(!t) return;
+  if(!t||!currentChatId) return;
   const now=new Date();
   const time=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
-  db.ref('messages').push({name:myName,phone:myPhone,hide:myHide,text:t,time:time});
+  db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,text:t,time:time});
   inp.value='';
 }
 </script>
