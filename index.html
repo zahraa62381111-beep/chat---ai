@@ -95,7 +95,7 @@ const db = firebase.database();
 let myName="", myPhone="", myHide=true, myPic="", currentChatId="", currentTo="";
 let mediaRecorder=null, audioChunks=[], isRecording=false;
 function sanitizePhone(p){ return p.replace(/[^\d+]/g,'').replace(/[.#$[\]]/g,'_'); }
-function isSafeImage(url){ return typeof url==='string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[STRIPPED].test(url); }
+function isSafeImage(url){ return typeof url==='string' && url.startsWith('data:image/jpeg;base64,'); }
 function isSafeAudio(url){ return typeof url==='string' && /^data:audio\/(webm|ogg|mp4|mpeg|wav);base64,[STRIPPED].test(url); }
 function setAv(el,pic,fallback){
   el.innerHTML='';
@@ -113,20 +113,41 @@ function playSound(type){
     if(type!=='send'){ setTimeout(()=>{ const o2=ctx.createOscillator(); o2.connect(g); o2.frequency.value=880; o2.start(); o2.stop(ctx.currentTime+0.15); },180); }
   }catch(e){}
 }
+// هون الحل: تصغير أي صورة لـ 200x200 وتحويلها لـ JPG صغير
+function compressImage(file, cb){
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try{
+        const canvas = document.createElement('canvas');
+        const size = 200;
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const s = Math.min(img.width, img.height);
+        const sx = (img.width - s)/2, sy = (img.height - s)/2;
+        ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+        cb(canvas.toDataURL('image/jpeg', 0.7));
+      }catch(e){ alert('هالصورة ما انقرت، جرب صورة تانية'); }
+    };
+    img.onerror = () => alert('هالصورة ما انقرت، جرب صورة تانية من الاستوديو مو من الكاميرا مباشرة');
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
 function pickPic(e){
   const f=e.target.files[0]; if(!f) return;
-  if(f.size>800*1024){ alert('اختار صورة أصغر من 800KB'); return; }
-  const r=new FileReader();
-  r.onload=()=>{ myPic=r.result; setAv(document.getElementById('miniPic'),myPic,'📷'); setAv(document.getElementById('loginLogo'),myPic,'💬'); };
-  r.readAsDataURL(f);
+  compressImage(f, (url)=>{ myPic=url; setAv(document.getElementById('miniPic'),url,'📷'); setAv(document.getElementById('loginLogo'),url,'💬'); });
 }
 function changePic(){ document.getElementById('picInput2').click(); }
 function pickPic2(e){
   const f=e.target.files[0]; if(!f) return;
-  if(f.size>800*1024){ alert('اختار صورة أصغر من 800KB'); return; }
-  const r=new FileReader();
-  r.onload=()=>{ myPic=r.result; localStorage.setItem('chat_pic',myPic); setAv(document.getElementById('myAv'),myPic,'💬'); db.ref('users/'+myPhone).update({pic:myPic}); };
-  r.readAsDataURL(f);
+  compressImage(f, (url)=>{
+    myPic=url;
+    try{ localStorage.setItem('chat_pic',myPic); }catch(err){}
+    setAv(document.getElementById('myAv'),url,'💬');
+    db.ref('users/'+myPhone).update({pic:myPic});
+  });
 }
 window.onload = ()=>{
   const sp=localStorage.getItem('chat_phone');
@@ -140,10 +161,10 @@ function enter(){
   myName=document.getElementById('name').value.trim();
   myHide=document.getElementById('hideNum').checked;
   if(!myPhone||!myName){alert('اكتب رقمك واسمك');return;}
-  localStorage.setItem('chat_phone',myPhone);
-  localStorage.setItem('chat_name',myName);
-  localStorage.setItem('chat_hide',myHide);
-  localStorage.setItem('chat_pic',myPic);
+  try{ localStorage.setItem('chat_phone',myPhone); }catch(e){}
+  try{ localStorage.setItem('chat_name',myName); }catch(e){}
+  try{ localStorage.setItem('chat_hide',myHide); }catch(e){}
+  try{ localStorage.setItem('chat_pic',myPic); }catch(e){ myPic=""; }
   showHome();
 }
 function showHome(){
@@ -152,7 +173,7 @@ function showHome(){
   document.getElementById('myNameTop').textContent=myName;
   setAv(document.getElementById('myAv'),myPic,'💬');
   updateHideUI();
-  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,pic:myPic,last:Date.now()});
+  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,pic:myPic,last:Date.now()}).catch(()=>{});
   loadUsers();
 }
 function updateHideUI(){
@@ -161,17 +182,14 @@ function updateHideUI(){
 }
 function toggleHide(){
   myHide=!myHide;
-  localStorage.setItem('chat_hide',myHide);
+  try{ localStorage.setItem('chat_hide',myHide); }catch(e){}
   db.ref('users/'+myPhone).update({hide:myHide});
   updateHideUI();
 }
 function changeNumber(){
   if(!confirm('بدك تغير رقمك وتسجل برقم جديد؟')) return;
   db.ref('users/'+myPhone).remove();
-  localStorage.removeItem('chat_phone');
-  localStorage.removeItem('chat_name');
-  localStorage.removeItem('chat_hide');
-  localStorage.removeItem('chat_pic');
+  try{ localStorage.removeItem('chat_phone'); localStorage.removeItem('chat_name'); localStorage.removeItem('chat_hide'); localStorage.removeItem('chat_pic'); }catch(e){}
   document.getElementById('home').style.display='none';
   document.getElementById('chatPage').style.display='none';
   document.getElementById('login').style.display='flex';
