@@ -81,6 +81,7 @@ header span{font-size:12px;color:#00a884}
 <div id="bar"><input id="text" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')send()"><button class="mic" id="micBtn" onclick="toggleVoice()">🎤</button><button onclick="send()">➤</button></div>
 </div>
 <script>
+window.onerror = function(msg){ alert('خطأ: ' + msg); };
 const firebaseConfig = {
   apiKey: "AIzaSyA9YHIc6akyfEM5wfXMwGYd3g6AMr2Hblk",
   authDomain: "chat---ai-205f0.firebaseapp.com",
@@ -90,14 +91,15 @@ const firebaseConfig = {
   messagingSenderId: "232942530205",
   appId: "1:232942530205:web:a2f8cd5085f950120cee74"
 };
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+let db = null;
+try{ firebase.initializeApp(firebaseConfig); db = firebase.database(); }catch(e){ alert('فايربيس ما اشتغل: '+e.message); }
 let myName="", myPhone="", myHide=true, myPic="", currentChatId="", currentTo="";
 let mediaRecorder=null, audioChunks=[], isRecording=false;
-function sanitizePhone(p){ return p.replace(/[^\d+]/g,'').replace(/[.#$[\]]/g,'_'); }
+function sanitizePhone(p){ return String(p||'').replace(/[^\d+]/g,'').replace(/[.#$[\]]/g,'_'); }
 function isSafeImage(url){ return typeof url==='string' && url.startsWith('data:image/jpeg;base64,'); }
 function isSafeAudio(url){ return typeof url==='string' && /^data:audio\/(webm|ogg|mp4|mpeg|wav);base64,[STRIPPED].test(url); }
 function setAv(el,pic,fallback){
+  if(!el) return;
   el.innerHTML='';
   if(isSafeImage(pic)){ const img=document.createElement('img'); img.src=pic; el.appendChild(img); }
   else { el.textContent=fallback; }
@@ -113,7 +115,6 @@ function playSound(type){
     if(type!=='send'){ setTimeout(()=>{ const o2=ctx.createOscillator(); o2.connect(g); o2.frequency.value=880; o2.start(); o2.stop(ctx.currentTime+0.15); },180); }
   }catch(e){}
 }
-// هون الحل: تصغير أي صورة لـ 200x200 وتحويلها لـ JPG صغير
 function compressImage(file, cb){
   const reader = new FileReader();
   reader.onload = () => {
@@ -128,9 +129,9 @@ function compressImage(file, cb){
         const sx = (img.width - s)/2, sy = (img.height - s)/2;
         ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
         cb(canvas.toDataURL('image/jpeg', 0.7));
-      }catch(e){ alert('هالصورة ما انقرت، جرب صورة تانية'); }
+      }catch(e){ alert('هالصورة ما انقرت'); }
     };
-    img.onerror = () => alert('هالصورة ما انقرت، جرب صورة تانية من الاستوديو مو من الكاميرا مباشرة');
+    img.onerror = () => alert('هالصورة ما انقرت، جرب صورة تانية');
     img.src = reader.result;
   };
   reader.readAsDataURL(file);
@@ -146,26 +147,31 @@ function pickPic2(e){
     myPic=url;
     try{ localStorage.setItem('chat_pic',myPic); }catch(err){}
     setAv(document.getElementById('myAv'),url,'💬');
-    db.ref('users/'+myPhone).update({pic:myPic});
+    if(db) db.ref('users/'+myPhone).update({pic:myPic});
   });
 }
 window.onload = ()=>{
-  const sp=localStorage.getItem('chat_phone');
-  const sn=localStorage.getItem('chat_name');
-  const sh=localStorage.getItem('chat_hide');
-  const spic=localStorage.getItem('chat_pic');
-  if(sp && sn){ myPhone=sanitizePhone(sp); myName=sn; myHide=sh==='true'; myPic=isSafeImage(spic)?spic:""; showHome(); }
+  try{
+    const sp=localStorage.getItem('chat_phone');
+    const sn=localStorage.getItem('chat_name');
+    const sh=localStorage.getItem('chat_hide');
+    const spic=localStorage.getItem('chat_pic');
+    if(sp && sn){ myPhone=sanitizePhone(sp); myName=sn; myHide=sh==='true'; myPic=isSafeImage(spic)?spic:""; showHome(); }
+  }catch(e){ alert('خطأ بالتحميل: '+e.message); }
 };
 function enter(){
-  myPhone=sanitizePhone(document.getElementById('phone').value.trim());
-  myName=document.getElementById('name').value.trim();
-  myHide=document.getElementById('hideNum').checked;
-  if(!myPhone||!myName){alert('اكتب رقمك واسمك');return;}
-  try{ localStorage.setItem('chat_phone',myPhone); }catch(e){}
-  try{ localStorage.setItem('chat_name',myName); }catch(e){}
-  try{ localStorage.setItem('chat_hide',myHide); }catch(e){}
-  try{ localStorage.setItem('chat_pic',myPic); }catch(e){ myPic=""; }
-  showHome();
+  alert('كبست دخول - الخطوة 1');
+  try{
+    myPhone=sanitizePhone(document.getElementById('phone').value.trim());
+    myName=document.getElementById('name').value.trim();
+    myHide=document.getElementById('hideNum').checked;
+    alert('رقمك: '+myPhone+' اسمك: '+myName);
+    if(!myPhone||!myName){alert('اكتب رقمك واسمك');return;}
+    try{ localStorage.setItem('chat_phone',myPhone); localStorage.setItem('chat_name',myName); localStorage.setItem('chat_hide',myHide); localStorage.setItem('chat_pic',myPic); }catch(e){}
+    alert('رح افتح الرئيسية هلق');
+    showHome();
+    alert('فتحت الرئيسية');
+  }catch(e){ alert('خطأ بالدخول: '+e.message); }
 }
 function showHome(){
   document.getElementById('login').style.display='none';
@@ -173,8 +179,12 @@ function showHome(){
   document.getElementById('myNameTop').textContent=myName;
   setAv(document.getElementById('myAv'),myPic,'💬');
   updateHideUI();
-  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,pic:myPic,last:Date.now()}).catch(()=>{});
-  loadUsers();
+  if(db){
+    db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,pic:myPic,last:Date.now()}).catch((e)=>{ alert('فايربيس رفض الحفظ: '+e.message); });
+    loadUsers();
+  } else {
+    document.getElementById('usersList').innerHTML='<div class="empty">فايربيس مو شغال، بس انت فتت<br>جرب شغل VPN أو اتصل بالنت</div>';
+  }
 }
 function updateHideUI(){
   document.getElementById('myStatus').textContent = myHide ? 'رقمي مخفي' : 'رقمي ظاهر: '+myPhone;
@@ -183,12 +193,12 @@ function updateHideUI(){
 function toggleHide(){
   myHide=!myHide;
   try{ localStorage.setItem('chat_hide',myHide); }catch(e){}
-  db.ref('users/'+myPhone).update({hide:myHide});
+  if(db) db.ref('users/'+myPhone).update({hide:myHide});
   updateHideUI();
 }
 function changeNumber(){
   if(!confirm('بدك تغير رقمك وتسجل برقم جديد؟')) return;
-  db.ref('users/'+myPhone).remove();
+  if(db) db.ref('users/'+myPhone).remove();
   try{ localStorage.removeItem('chat_phone'); localStorage.removeItem('chat_name'); localStorage.removeItem('chat_hide'); localStorage.removeItem('chat_pic'); }catch(e){}
   document.getElementById('home').style.display='none';
   document.getElementById('chatPage').style.display='none';
@@ -197,6 +207,7 @@ function changeNumber(){
   document.getElementById('name').value='';
 }
 function loadUsers(){
+  if(!db) return;
   db.ref('users').on('value',snap=>{
     const list=document.getElementById('usersList');
     list.innerHTML=''; let found=false;
@@ -236,6 +247,7 @@ function openChat(u){
   document.getElementById('chatName').textContent=show;
   setAv(document.getElementById('chatAv'),u.pic,'👤');
   document.getElementById('msgs').innerHTML='';
+  if(!db) return;
   db.ref('private/'+currentChatId).off();
   db.ref('private/'+currentChatId).limitToLast(200).on('child_added',snap=>{
     const m=snap.val();
@@ -254,7 +266,7 @@ function openChat(u){
   });
 }
 function back(){
-  db.ref('private/'+currentChatId).off();
+  if(db) db.ref('private/'+currentChatId).off();
   document.getElementById('chatPage').style.display='none';
   document.getElementById('home').style.display='flex';
 }
@@ -264,7 +276,7 @@ function send(){
   if(!t||!currentChatId) return;
   const now=new Date();
   const time=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
-  db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,text:t,time:time,type:'text',createdAt:Date.now()});
+  if(db) db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,text:t,time:time,type:'text',createdAt:Date.now()});
   playSound('send');
   inp.value='';
 }
@@ -283,7 +295,7 @@ async function toggleVoice(){
         reader.onloadend=()=>{
           const now=new Date();
           const time=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
-          db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,audio:reader.result,time:time,type:'voice',createdAt:Date.now()});
+          if(db) db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,audio:reader.result,time:time,type:'voice',createdAt:Date.now()});
           playSound('send');
         };
         reader.readAsDataURL(blob);
