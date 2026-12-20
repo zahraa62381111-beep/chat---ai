@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شات اي | Chat AI</title>
+<meta name="theme-color" content="#0b0f14">
+<style>
+*{box-sizing:border-box;font-family:system-ui,Tahoma}
+body{margin:0;background:#0b0f14;color:#fff}
+header{background:#11161d;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:19px} header b span{color:#25d366}
+button,input{border:0;outline:0;border-radius:12px}
+.card{max-width:420px;margin:60px auto;padding:20px;background:#141a22;border-radius:18px}
+.card p{color:#9aa7b3;font-size:14px}
+input{width:100%;padding:13px;margin-top:10px;background:#0f141a;color:#fff;border:1px solid #26303c}
+.btn{width:100%;padding:13px;margin-top:14px;background:#25d366;color:#000;font-weight:800;font-size:16px}
+.list{max-width:520px;margin:auto;padding:12px}
+.contact{display:flex;gap:12px;background:#141a22;padding:12px;border-radius:14px;margin-bottom:10px;cursor:pointer;align-items:center}
+.avatar{width:46px;height:46px;border-radius:50%;background:#25d366;color:#000;display:grid;place-items:center;font-weight:900;font-size:20px}
+.chatbox{max-width:520px;margin:auto;height:calc(100vh - 58px);display:flex;flex-direction:column}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:80%;padding:10px 12px;border-radius:14px;background:#1d2630}
+.m.me{align-self:flex-start;background:#005c4b}
+.m small{display:block;color:#9aa7b3;font-size:11px;margin-top:4px}
+.send{display:flex;gap:8px;padding:10px;background:#11161d}
+.send input{margin:0;flex:1}
+.send button{background:#25d366;padding:12px 18px;font-weight:800}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header><b>شات <span>اي</span></b><div id="myName"></div></header>
+<div id="login" class="card">
+<h2>مرحبا في شات اي</h2>
+<p>ادخل رقمك واسمك، رقمك رح يضل مخفي عن الكل.</p>
+<input id="phone" placeholder="09xxxxxxxx" inputmode="tel">
+<input id="name" placeholder="اسمك اللي رح يظهر للناس">
+<label style="display:flex;gap:8px;margin-top:12px;font-size:13px"><input type="checkbox" id="hideNum" checked style="width:auto"> إخفاء رقمي عن الجميع</label>
+<button class="btn" onclick="login()">دخول للدردشة</button>
+</div>
+<div id="home" class="hidden">
+<div class="list">
+<div style="display:flex;gap:8px"><input id="newPhone" placeholder="رقم صديقك"><button onclick="addContact()" style="background:#25d366;padding:12px 16px;font-weight:800">+ إضافة</button></div>
+<div id="contacts" style="margin-top:14px"></div>
+<button onclick="logout()" style="background:none;color:#9aa7b3;margin-top:10px">تسجيل خروج</button>
+</div>
+</div>
+<div id="chat" class="hidden">
+<div class="chatbox">
+<div style="padding:12px;background:#11161d;display:flex;justify-content:space-between;align-items:center"><div><b id="chatName"></b><div id="chatPhone" style="font-size:12px;color:#9aa7b3"></div></div><button onclick="back()" style="background:#1d2630;color:#fff;padding:8px 12px">رجوع</button></div>
+<div class="msgs" id="msgs"></div>
+<div class="send"><input id="msgInput" placeholder="اكتب رسالة..."><button onclick="sendMsg()">إرسال</button></div>
+</div>
+</div>
+<script>
+let user=JSON.parse(localStorage.getItem('chat_ai_user')||'null');
+let contacts=JSON.parse(localStorage.getItem('chat_ai_contacts')||'[]');
+let current=null; let allMsgs=JSON.parse(localStorage.getItem('chat_ai_msgs')||'{}');
+function show(){document.getElementById('login').classList.toggle('hidden',!!user);document.getElementById('home').classList.toggle('hidden',!user);document.getElementById('chat').classList.add('hidden');if(user)document.getElementById('myName').textContent=user.name;renderContacts();}
+function login(){let phone=document.getElementById('phone').value.trim();let name=document.getElementById('name').value.trim();if(phone.length<9||!name)return alert('ادخل رقم صحيح واسم');user={phone,name,hide:document.getElementById('hideNum').checked};localStorage.setItem('chat_ai_user',JSON.stringify(user));show();}
+function logout(){localStorage.removeItem('chat_ai_user');user=null;show();}
+function addContact(){let p=document.getElementById('newPhone').value.trim();if(p.length<9)return alert('ادخل رقم صحيح');if(!contacts.find(c=>c.phone===p))contacts.push({phone:p,name:'صديق '+p.slice(-4)});localStorage.setItem('chat_ai_contacts',JSON.stringify(contacts));document.getElementById('newPhone').value='';renderContacts();}
+function renderContacts(){let el=document.getElementById('contacts');el.innerHTML=contacts.length?'':'<p style="color:#9aa7b3">لا يوجد محادثات بعد، ضيف رقم صديقك وبلش.</p>';contacts.forEach((c,i)=>{el.innerHTML+=`<div class="contact" onclick="openChat(${i})"><div class="avatar">${c.name[0]}</div><div><b>${c.name}</b><div style="font-size:12px;color:#9aa7b3">${user.hide?'رقم مخفي':c.phone}</div></div></div>`;});}
+function openChat(i){current=i;let c=contacts[i];document.getElementById('home').classList.add('hidden');document.getElementById('chat').classList.remove('hidden');document.getElementById('chatName').textContent=c.name;document.getElementById('chatPhone').textContent=user.hide?'رقم مخفي':c.phone;renderMsgs();}
+function back(){document.getElementById('chat').classList.add('hidden');document.getElementById('home').classList.remove('hidden');}
+function renderMsgs(){let key=contacts[current].phone;let list=allMsgs[key]||[];document.getElementById('msgs').innerHTML=list.map(m=>`<div class="m ${m.me?'me':''}">${m.text}<small>${m.me?user.name:contacts[current].name}</small></div>`).join('');document.getElementById('msgs').scrollTop=99999;}
+function sendMsg(){let inp=document.getElementById('msgInput');let t=inp.value.trim();if(!t)return;let key=contacts[current].phone;allMsgs[key]=allMsgs[key]||[];allMsgs[key].push({text:t,me:true});localStorage.setItem('chat_ai_msgs',JSON.stringify(allMsgs));inp.value='';renderMsgs();}
+show();
+</script>
+</body>
+</html>
