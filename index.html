@@ -9,8 +9,9 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui}
 body{background:#0b141a;color:#e9edef;height:100dvh;overflow:hidden}
-#login{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
-.logo{width:84px;height:84px;border-radius:24px;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:18px}
+#login{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+.logo{width:84px;height:84px;border-radius:24px;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:18px;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:cover}
 #login h1{font-size:28px;font-weight:800}
 #login p{color:#8696a0;font-size:14px;margin:8px 0 28px}
 .card{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
@@ -18,14 +19,19 @@ body{background:#0b141a;color:#e9edef;height:100dvh;overflow:hidden}
 .card button{width:100%;padding:15px;border:none;border-radius:14px;background:#00a884;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 .hide{display:flex;align-items:center;justify-content:space-between;background:#202c33;padding:13px 16px;border-radius:14px;color:#aebac1;font-size:14px}
 .hide input{width:20px;height:20px;accent-color:#00a884}
+.picRow{display:flex;align-items:center;gap:12px;background:#202c33;padding:10px 14px;border-radius:14px;cursor:pointer}
+.picRow .mini{width:48px;height:48px;border-radius:50%;background:#2a3942;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;flex-shrink:0}
+.picRow .mini img{width:100%;height:100%;object-fit:cover}
+.picRow span{font-size:14px;color:#aebac1}
 .page{display:none;height:100dvh;flex-direction:column;overflow:hidden}
 header{background:#202c33;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-shrink:0}
-.av{width:42px;height:42px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+.av{width:42px;height:42px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
 header b{font-size:16px}
 header span{font-size:12px;color:#00a884}
 .back{font-size:28px;cursor:pointer;padding:0 4px}
 .controls{display:flex;gap:10px;padding:10px 12px;background:#111b21;flex-shrink:0}
-.controls button{flex:1;padding:11px 6px;border:none;border-radius:12px;background:#2a3942;color:#fff;font-size:14px;cursor:pointer}
+.controls button{flex:1;padding:11px 4px;border:none;border-radius:12px;background:#2a3942;color:#fff;font-size:13px;cursor:pointer}
 .controls button:active{background:#00a884}
 .user{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid #222d34;cursor:pointer}
 .user:active{background:#202c33}
@@ -50,23 +56,26 @@ header span{font-size:12px;color:#00a884}
 </head>
 <body>
 <div id="login">
-<div class="logo">💬</div>
+<div class="logo" id="loginLogo">💬</div>
 <h1>شات اي</h1>
 <p>دردشة سريعة وخاصة</p>
 <div class="card">
+<div class="picRow" onclick="document.getElementById('picInput').click()"><div class="mini" id="miniPic">📷</div><span>اضغط لإضافة صورة ملف (اختياري)</span></div>
+<input type="file" id="picInput" accept="image/*" style="display:none" onchange="pickPic(event)">
 <input id="phone" placeholder="رقم الجوال" inputmode="numeric">
-<input id="name" placeholder="الاسم">
-<label class="hide">إخفاء رقمي <input type="checkbox" id="hideNum" checked></label>
+<input id="name" placeholder="الاسم - بيطلع عند الكل">
+<label class="hide">إخفاء رقمي فقط <input type="checkbox" id="hideNum" checked></label>
 <button onclick="enter()">دخول</button>
 </div>
 </div>
 <div id="home" class="page">
-<header><div class="av">💬</div><div><b id="myNameTop">شات اي</b><br><span id="myStatus">رقمي مخفي</span></div></header>
-<div class="controls"><button id="hideBtn" onclick="toggleHide()">👁️ إظهار رقمي</button><button onclick="changeNumber()">🔄 تغيير رقمي</button></div>
+<header><div class="av" id="myAv">💬</div><div><b id="myNameTop">شات اي</b><br><span id="myStatus">رقمي مخفي</span></div></header>
+<div class="controls"><button id="hideBtn" onclick="toggleHide()">👁️ إظهار رقمي</button><button onclick="changePic()">📷 صورتي</button><button onclick="changeNumber()">🔄 تغيير رقمي</button></div>
 <div id="usersList"><div class="empty">بانتظار أشخاص...</div></div>
+<input type="file" id="picInput2" accept="image/*" style="display:none" onchange="pickPic2(event)">
 </div>
 <div id="chatPage" class="page">
-<header><span class="back" onclick="back()">‹</span><div class="av">👤</div><div><b id="chatName">...</b><br><span>متصل</span></div></header>
+<header><span class="back" onclick="back()">‹</span><div class="av" id="chatAv">👤</div><div><b id="chatName">...</b><br><span>متصل</span></div></header>
 <div id="recHint">● جاري التسجيل... اضغط على الميك مرة تانية للإرسال</div>
 <div id="msgs"></div>
 <div id="bar"><input id="text" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')send()"><button class="mic" id="micBtn" onclick="toggleVoice()">🎤</button><button onclick="send()">➤</button></div>
@@ -83,8 +92,16 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-let myName="", myPhone="", myHide=true, currentChatId="", currentTo="";
+let myName="", myPhone="", myHide=true, myPic="", currentChatId="", currentTo="";
 let mediaRecorder=null, audioChunks=[], isRecording=false;
+function sanitizePhone(p){ return p.replace(/[^\d+]/g,'').replace(/[.#$[\]]/g,'_'); }
+function isSafeImage(url){ return typeof url==='string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[STRIPPED].test(url); }
+function isSafeAudio(url){ return typeof url==='string' && /^data:audio\/(webm|ogg|mp4|mpeg|wav);base64,[STRIPPED].test(url); }
+function setAv(el,pic,fallback){
+  el.innerHTML='';
+  if(isSafeImage(pic)){ const img=document.createElement('img'); img.src=pic; el.appendChild(img); }
+  else { el.textContent=fallback; }
+}
 function playSound(type){
   try{
     const ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -96,33 +113,51 @@ function playSound(type){
     if(type!=='send'){ setTimeout(()=>{ const o2=ctx.createOscillator(); o2.connect(g); o2.frequency.value=880; o2.start(); o2.stop(ctx.currentTime+0.15); },180); }
   }catch(e){}
 }
+function pickPic(e){
+  const f=e.target.files[0]; if(!f) return;
+  if(f.size>800*1024){ alert('اختار صورة أصغر من 800KB'); return; }
+  const r=new FileReader();
+  r.onload=()=>{ myPic=r.result; setAv(document.getElementById('miniPic'),myPic,'📷'); setAv(document.getElementById('loginLogo'),myPic,'💬'); };
+  r.readAsDataURL(f);
+}
+function changePic(){ document.getElementById('picInput2').click(); }
+function pickPic2(e){
+  const f=e.target.files[0]; if(!f) return;
+  if(f.size>800*1024){ alert('اختار صورة أصغر من 800KB'); return; }
+  const r=new FileReader();
+  r.onload=()=>{ myPic=r.result; localStorage.setItem('chat_pic',myPic); setAv(document.getElementById('myAv'),myPic,'💬'); db.ref('users/'+myPhone).update({pic:myPic}); };
+  r.readAsDataURL(f);
+}
 window.onload = ()=>{
   const sp=localStorage.getItem('chat_phone');
   const sn=localStorage.getItem('chat_name');
   const sh=localStorage.getItem('chat_hide');
-  if(sp && sn){ myPhone=sp; myName=sn; myHide=sh==='true'; showHome(); }
+  const spic=localStorage.getItem('chat_pic');
+  if(sp && sn){ myPhone=sanitizePhone(sp); myName=sn; myHide=sh==='true'; myPic=isSafeImage(spic)?spic:""; showHome(); }
 };
 function enter(){
-  myPhone=document.getElementById('phone').value.trim();
+  myPhone=sanitizePhone(document.getElementById('phone').value.trim());
   myName=document.getElementById('name').value.trim();
   myHide=document.getElementById('hideNum').checked;
   if(!myPhone||!myName){alert('اكتب رقمك واسمك');return;}
   localStorage.setItem('chat_phone',myPhone);
   localStorage.setItem('chat_name',myName);
   localStorage.setItem('chat_hide',myHide);
+  localStorage.setItem('chat_pic',myPic);
   showHome();
 }
 function showHome(){
   document.getElementById('login').style.display='none';
   document.getElementById('home').style.display='flex';
-  document.getElementById('myNameTop').innerText=myName;
+  document.getElementById('myNameTop').textContent=myName;
+  setAv(document.getElementById('myAv'),myPic,'💬');
   updateHideUI();
-  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,last:Date.now()});
+  db.ref('users/'+myPhone).set({name:myName,phone:myPhone,hide:myHide,pic:myPic,last:Date.now()});
   loadUsers();
 }
 function updateHideUI(){
-  document.getElementById('myStatus').innerText = myHide ? 'رقمي مخفي' : 'رقمي ظاهر: '+myPhone;
-  document.getElementById('hideBtn').innerText = myHide ? '👁️ إظهار رقمي' : '🙈 إخفاء رقمي';
+  document.getElementById('myStatus').textContent = myHide ? 'رقمي مخفي' : 'رقمي ظاهر: '+myPhone;
+  document.getElementById('hideBtn').textContent = myHide ? '👁️ إظهار رقمي' : '🙈 إخفاء رقمي';
 }
 function toggleHide(){
   myHide=!myHide;
@@ -136,6 +171,7 @@ function changeNumber(){
   localStorage.removeItem('chat_phone');
   localStorage.removeItem('chat_name');
   localStorage.removeItem('chat_hide');
+  localStorage.removeItem('chat_pic');
   document.getElementById('home').style.display='none';
   document.getElementById('chatPage').style.display='none';
   document.getElementById('login').style.display='flex';
@@ -148,13 +184,24 @@ function loadUsers(){
     list.innerHTML=''; let found=false;
     snap.forEach(child=>{
       const u=child.val();
-      if(u.phone===myPhone) return;
+      if(!u || u.phone===myPhone) return;
       found=true;
       const d=document.createElement('div');
       d.className='user';
-      const show = u.hide ? 'مستخدم' : u.name;
-      const showPhone = u.hide ? '' : '<span>'+u.phone+'</span>';
-      d.innerHTML='<div class="av">👤</div><div><b>'+show+'</b>'+showPhone+'</div>';
+      const av=document.createElement('div');
+      av.className='av';
+      setAv(av,u.pic,'👤');
+      const info=document.createElement('div');
+      const b=document.createElement('b');
+      b.textContent = u.name || 'مستخدم';
+      info.appendChild(b);
+      if(!u.hide && u.phone){
+        const s=document.createElement('span');
+        s.textContent=u.phone;
+        info.appendChild(s);
+      }
+      d.appendChild(av);
+      d.appendChild(info);
       d.onclick=()=>openChat(u);
       list.appendChild(d);
     });
@@ -162,13 +209,14 @@ function loadUsers(){
   });
 }
 function openChat(u){
-  currentTo=u.phone;
-  const show = u.hide ? 'مستخدم' : u.name;
+  currentTo=sanitizePhone(u.phone);
+  const show = u.name || 'مستخدم';
   const ids=[myPhone,currentTo].sort();
   currentChatId=ids.join('_');
   document.getElementById('home').style.display='none';
   document.getElementById('chatPage').style.display='flex';
-  document.getElementById('chatName').innerText=show;
+  document.getElementById('chatName').textContent=show;
+  setAv(document.getElementById('chatAv'),u.pic,'👤');
   document.getElementById('msgs').innerHTML='';
   db.ref('private/'+currentChatId).off();
   db.ref('private/'+currentChatId).limitToLast(200).on('child_added',snap=>{
@@ -176,11 +224,12 @@ function openChat(u){
     const div=document.createElement('div');
     const isMe=m.from===myPhone;
     div.className='msg '+(isMe?'me':'other');
-    if(m.type==='voice'){
-      div.innerHTML='<audio controls src="'+m.audio+'"></audio><small>'+m.time+'</small>';
+    if(m.type==='voice' && isSafeAudio(m.audio)){
+      const a=document.createElement('audio'); a.controls=true; a.src=m.audio; div.appendChild(a);
     } else {
-      div.innerHTML=m.text+'<small>'+m.time+'</small>';
+      div.appendChild(document.createTextNode(String(m.text||'')));
     }
+    const sm=document.createElement('small'); sm.textContent=m.time||''; div.appendChild(sm);
     document.getElementById('msgs').appendChild(div);
     document.getElementById('msgs').scrollTop=99999;
     if(!isMe) playSound('receive');
@@ -197,24 +246,26 @@ function send(){
   if(!t||!currentChatId) return;
   const now=new Date();
   const time=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
-  db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,text:t,time:time,type:'text'});
+  db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,text:t,time:time,type:'text',createdAt:Date.now()});
   playSound('send');
   inp.value='';
 }
 async function toggleVoice(){
+  if(!currentChatId){ alert('افتح محادثة أولاً'); return; }
   if(!isRecording){
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
       mediaRecorder=new MediaRecorder(stream);
       audioChunks=[];
-      mediaRecorder.ondataavailable=e=>audioChunks.push(e.data);
+      mediaRecorder.ondataavailable=e=>{ if(e.data.size>0) audioChunks.push(e.data); };
       mediaRecorder.onstop=()=>{
-        const blob=new Blob(audioChunks,{type:'audio/webm'});
+        const blob=new Blob(audioChunks,{type:mediaRecorder.mimeType||'audio/webm'});
+        if(blob.size>1.5*1024*1024){ alert('التسجيل كبير، حاول تقصيره'); return; }
         const reader=new FileReader();
         reader.onloadend=()=>{
           const now=new Date();
           const time=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
-          db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,audio:reader.result,time:time,type:'voice'});
+          db.ref('private/'+currentChatId).push({from:myPhone,to:currentTo,audio:reader.result,time:time,type:'voice',createdAt:Date.now()});
           playSound('send');
         };
         reader.readAsDataURL(blob);
