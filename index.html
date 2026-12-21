@@ -17,6 +17,8 @@ body{background:#0b141a;color:#e9edef;height:100dvh;overflow:hidden}
 .card{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
 .card input{width:100%;padding:15px 16px;border:1px solid #2a3942;border-radius:14px;background:#202c33;color:#fff;font-size:16px;outline:none}
 .card button{width:100%;padding:15px;border:none;border-radius:14px;background:#00a884;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.card button:disabled{opacity:.65;cursor:not-allowed}
+.err{color:#ff6b6b;font-size:13px;line-height:1.5;min-height:18px;text-align:center}
 .hide{display:flex;align-items:center;justify-content:space-between;background:#202c33;padding:13px 16px;border-radius:14px;color:#aebac1;font-size:14px}
 .hide input{width:20px;height:20px;accent-color:#00a884}
 .page{display:none;height:100dvh;flex-direction:column;overflow:hidden}
@@ -59,6 +61,7 @@ header span{font-size:12px;color:#00a884}
     <input id="name" placeholder="الاسم - بيطلع عند الكل">
     <label class="hide">إخفاء رقمي فقط <input type="checkbox" id="hideNum" checked></label>
     <button id="loginBtn" onclick="enter()">دخول</button>
+    <div id="loginErr" class="err"></div>
   </div>
 </div>
 
@@ -110,8 +113,13 @@ try {
 let myUid = "", myName = "", myPhone = "", myHide = true, currentChatId = "", currentToUid = "";
 let mediaRecorder = null, audioChunks = [], isRecording = false, isStoppingVoice = false;
 let usersRef = null, chatRef = null, peerRef = null, presenceHeartbeat = null;
-let audioCtx = null, openedAt = 0;
+let audioCtx = null, openedAt = 0, isEntering = false;
 const renderedMsgKeys = new Set();
+
+function setLoginError(msg) {
+  const el = document.getElementById('loginErr');
+  if (el) el.textContent = msg || '';
+}
 
 function toEnglishDigits(s) {
   s = String(s || '');
@@ -189,10 +197,10 @@ function formatLastSeen(last) {
 }
 
 async function ensureAuth() {
-  if (!auth) return null;
-  if (auth.currentUser) return auth.currentUser;
+  if (!auth) return 'local_' + myPhone;
+  if (auth.currentUser) return auth.currentUser.uid;
   const cred = await auth.signInAnonymously();
-  return cred.user;
+  return cred.user.uid;
 }
 
 window.onload = () => {
@@ -204,49 +212,48 @@ window.onload = () => {
       myPhone = sanitizePhone(sp);
       myName = sn.trim();
       myHide = sh === 'true';
-      if (myPhone && myName) {
-        document.getElementById('phone').value = myPhone;
-        document.getElementById('name').value = myName;
-        document.getElementById('hideNum').checked = myHide;
-      }
+      if (myPhone) document.getElementById('phone').value = myPhone;
+      if (myName) document.getElementById('name').value = myName;
+      document.getElementById('hideNum').checked = myHide;
     }
   } catch (e) {}
-
-  if (auth) {
-    auth.onAuthStateChanged(user => {
-      if (user && myPhone && myName) {
-        myUid = user.uid;
-        showHome();
-      }
-    });
-  }
 };
 
 async function enter() {
+  if (isEntering) return;
   const btn = document.getElementById('loginBtn');
   myPhone = sanitizePhone(document.getElementById('phone').value.trim());
   myName = document.getElementById('name').value.trim();
   myHide = document.getElementById('hideNum').checked;
+  setLoginError('');
+
   if (!myPhone || !myName) {
-    alert('اكتب رقمك واسمك بشكل صحيح');
+    setLoginError('اكتب رقمك واسمك بشكل صحيح');
     return;
   }
+
   try {
     localStorage.setItem('chat_phone', myPhone);
     localStorage.setItem('chat_name', myName);
     localStorage.setItem('chat_hide', String(myHide));
   } catch (e) {}
 
+  isEntering = true;
   btn.disabled = true;
   btn.textContent = 'جاري الدخول...';
+
   try {
-    const user = await ensureAuth();
-    if (!user) throw new Error('تعذر تهيئة المصادقة');
-    myUid = user.uid;
+    myUid = await ensureAuth();
     showHome();
   } catch (e) {
-    alert('فشل تسجيل الدخول في Auth: ' + e.message);
+    const code = e && e.code ? e.code : '';
+    if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
+      setLoginError('فعّل Anonymous في Firebase Console ← Authentication ← Sign-in method');
+    } else {
+      setLoginError('تعذر الدخول عبر Auth: ' + (e.message || code));
+    }
   } finally {
+    isEntering = false;
     btn.disabled = false;
     btn.textContent = 'دخول';
   }
@@ -255,15 +262,17 @@ async function enter() {
 function startPresence() {
   if (!db || !myUid) return;
   const ref = db.ref('users/' + myUid);
-  const payload = () => ({
+  const payload = {
     uid: myUid,
     name: myName,
     phone: myPhone,
     hide: myHide,
     online: true,
     last: firebase.database.ServerValue.TIMESTAMP
+  };
+  ref.set(payload).catch(e => {
+    alert('فايربيس رفض الكتابة: ' + e.message);
   });
-  ref.set(payload()).catch(e => alert('فايربيس رفض: ' + e.message));
   ref.onDisconnect().update({ online: false, last: firebase.database.ServerValue.TIMESTAMP });
   if (presenceHeartbeat) clearInterval(presenceHeartbeat);
   presenceHeartbeat = setInterval(() => {
@@ -290,7 +299,7 @@ function updateHideUI() {
 function toggleHide() {
   myHide = !myHide;
   try { localStorage.setItem('chat_hide', String(myHide)); } catch (e) {}
-  if (db && myUid) db.ref('users/' + myUid).update({ hide: myHide, last: Date.now() });
+  if (db && myUid) db.ref('users/' + myUid).update({ hide: myHide, last: Date.now() }).catch(() => {});
   updateHideUI();
 }
 
@@ -316,6 +325,7 @@ async function changeNumber() {
   myName = '';
   currentChatId = '';
   currentToUid = '';
+  setLoginError('');
   document.getElementById('home').style.display = 'none';
   document.getElementById('chatPage').style.display = 'none';
   document.getElementById('login').style.display = 'flex';
@@ -358,6 +368,9 @@ function loadUsers() {
     if (!found) {
       list.innerHTML = '<div class="empty">لسا ما في حدا فاتح<br>افتح التطبيق من جوال تاني</div>';
     }
+  }, err => {
+    document.getElementById('usersList').innerHTML =
+      '<div class="empty">تعذر قراءة المستخدمين: ' + (err.message || '') + '</div>';
   });
 }
 
