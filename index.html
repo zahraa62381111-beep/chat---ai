@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>شات اي</title>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui}
@@ -57,7 +58,7 @@ header span{font-size:12px;color:#00a884}
     <input id="phone" placeholder="رقم الجوال" inputmode="numeric">
     <input id="name" placeholder="الاسم - بيطلع عند الكل">
     <label class="hide">إخفاء رقمي فقط <input type="checkbox" id="hideNum" checked></label>
-    <button onclick="enter()">دخول</button>
+    <button id="loginBtn" onclick="enter()">دخول</button>
   </div>
 </div>
 
@@ -99,16 +100,17 @@ const firebaseConfig = {
   appId: "1:232942530205:web:a2f8cd5085f950120cee74"
 };
 
-let db = null;
+let db = null, auth = null;
 try {
   firebase.initializeApp(firebaseConfig);
+  auth = firebase.auth();
   db = firebase.database();
 } catch (e) {}
 
-let myName = "", myPhone = "", myHide = true, currentChatId = "", currentTo = "";
+let myUid = "", myName = "", myPhone = "", myHide = true, currentChatId = "", currentToUid = "";
 let mediaRecorder = null, audioChunks = [], isRecording = false, isStoppingVoice = false;
 let usersRef = null, chatRef = null, peerRef = null, presenceHeartbeat = null;
-let audioCtx = null;
+let audioCtx = null, openedAt = 0;
 const renderedMsgKeys = new Set();
 
 function toEnglishDigits(s) {
@@ -127,7 +129,11 @@ function toEnglishDigits(s) {
 }
 
 function sanitizePhone(p) {
-  return toEnglishDigits(p).replace(/[^\d]/g, '');
+  return toEnglishDigits(p).replace(/[^\d]/g, '').replace(/^0+/, '');
+}
+
+function makeChatId(uid1, uid2) {
+  return [String(uid1), String(uid2)].sort((a, b) => a.localeCompare(b)).join('_');
 }
 
 function isSafeAudio(url) {
@@ -154,12 +160,20 @@ function playTone(freq, duration = 0.14) {
 }
 
 function playSound(type) {
-  if (type === 'send') {
-    playTone(880, 0.12);
-  } else {
+  if (type === 'send') playTone(880, 0.12);
+  else {
     playTone(660, 0.12);
     setTimeout(() => playTone(880, 0.12), 160);
   }
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function formatTimeNow() {
+  const now = new Date();
+  return now.getHours() + ':' + pad2(now.getMinutes());
 }
 
 function formatLastSeen(last) {
@@ -171,7 +185,14 @@ function formatLastSeen(last) {
   const hours = Math.floor(mins / 60);
   if (hours < 24) return 'آخر ظهور منذ ' + hours + ' س';
   const d = new Date(Number(last));
-  return 'آخر ظهور ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  return 'آخر ظهور ' + d.getHours() + ':' + pad2(d.getMinutes());
+}
+
+async function ensureAuth() {
+  if (!auth) return null;
+  if (auth.currentUser) return auth.currentUser;
+  const cred = await auth.signInAnonymously();
+  return cred.user;
 }
 
 window.onload = () => {
@@ -181,14 +202,28 @@ window.onload = () => {
     const sh = localStorage.getItem('chat_hide');
     if (sp && sn) {
       myPhone = sanitizePhone(sp);
-      myName = sn;
+      myName = sn.trim();
       myHide = sh === 'true';
-      if (myPhone) showHome();
+      if (myPhone && myName) {
+        document.getElementById('phone').value = myPhone;
+        document.getElementById('name').value = myName;
+        document.getElementById('hideNum').checked = myHide;
+      }
     }
   } catch (e) {}
+
+  if (auth) {
+    auth.onAuthStateChanged(user => {
+      if (user && myPhone && myName) {
+        myUid = user.uid;
+        showHome();
+      }
+    });
+  }
 };
 
-function enter() {
+async function enter() {
+  const btn = document.getElementById('loginBtn');
   myPhone = sanitizePhone(document.getElementById('phone').value.trim());
   myName = document.getElementById('name').value.trim();
   myHide = document.getElementById('hideNum').checked;
@@ -201,21 +236,39 @@ function enter() {
     localStorage.setItem('chat_name', myName);
     localStorage.setItem('chat_hide', String(myHide));
   } catch (e) {}
-  showHome();
+
+  btn.disabled = true;
+  btn.textContent = 'جاري الدخول...';
+  try {
+    const user = await ensureAuth();
+    if (!user) throw new Error('تعذر تهيئة المصادقة');
+    myUid = user.uid;
+    showHome();
+  } catch (e) {
+    alert('فشل تسجيل الدخول في Auth: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'دخول';
+  }
 }
 
 function startPresence() {
-  if (!db || !myPhone) return;
-  const ref = db.ref('users/' + myPhone);
-  const pushPresence = () => {
-    ref.update({ name: myName, phone: myPhone, hide: myHide, online: true, last: Date.now() })
-      .catch(() => {});
-  };
-  ref.set({ name: myName, phone: myPhone, hide: myHide, online: true, last: Date.now() })
-    .catch(e => alert('فايربيس رفض: ' + e.message));
+  if (!db || !myUid) return;
+  const ref = db.ref('users/' + myUid);
+  const payload = () => ({
+    uid: myUid,
+    name: myName,
+    phone: myPhone,
+    hide: myHide,
+    online: true,
+    last: firebase.database.ServerValue.TIMESTAMP
+  });
+  ref.set(payload()).catch(e => alert('فايربيس رفض: ' + e.message));
   ref.onDisconnect().update({ online: false, last: firebase.database.ServerValue.TIMESTAMP });
   if (presenceHeartbeat) clearInterval(presenceHeartbeat);
-  presenceHeartbeat = setInterval(pushPresence, 30000);
+  presenceHeartbeat = setInterval(() => {
+    ref.update({ name: myName, phone: myPhone, hide: myHide, online: true, last: Date.now() }).catch(() => {});
+  }, 30000);
 }
 
 function showHome() {
@@ -223,7 +276,7 @@ function showHome() {
   document.getElementById('home').style.display = 'flex';
   document.getElementById('myNameTop').textContent = myName;
   updateHideUI();
-  if (db) {
+  if (db && myUid) {
     startPresence();
     loadUsers();
   }
@@ -237,26 +290,32 @@ function updateHideUI() {
 function toggleHide() {
   myHide = !myHide;
   try { localStorage.setItem('chat_hide', String(myHide)); } catch (e) {}
-  if (db && myPhone) db.ref('users/' + myPhone).update({ hide: myHide, last: Date.now() });
+  if (db && myUid) db.ref('users/' + myUid).update({ hide: myHide, last: Date.now() });
   updateHideUI();
 }
 
-function changeNumber() {
+async function changeNumber() {
   if (!confirm('بدك تغير رقمك وتسجل برقم جديد؟')) return;
   if (presenceHeartbeat) { clearInterval(presenceHeartbeat); presenceHeartbeat = null; }
   if (usersRef) { usersRef.off(); usersRef = null; }
   if (chatRef) { chatRef.off(); chatRef = null; }
   if (peerRef) { peerRef.off(); peerRef = null; }
-  if (db && myPhone) db.ref('users/' + myPhone).remove();
+  if (db && myUid) {
+    try { await db.ref('users/' + myUid).remove(); } catch (e) {}
+  }
+  if (auth && auth.currentUser) {
+    try { await auth.signOut(); } catch (e) {}
+  }
   try {
     localStorage.removeItem('chat_phone');
     localStorage.removeItem('chat_name');
     localStorage.removeItem('chat_hide');
   } catch (e) {}
+  myUid = '';
   myPhone = '';
   myName = '';
   currentChatId = '';
-  currentTo = '';
+  currentToUid = '';
   document.getElementById('home').style.display = 'none';
   document.getElementById('chatPage').style.display = 'none';
   document.getElementById('login').style.display = 'flex';
@@ -274,7 +333,8 @@ function loadUsers() {
     let found = false;
     snap.forEach(child => {
       const u = child.val();
-      if (!u || sanitizePhone(u.phone) === myPhone) return;
+      const peerUid = child.key;
+      if (!u || peerUid === myUid) return;
       found = true;
       const d = document.createElement('div');
       d.className = 'user';
@@ -292,7 +352,7 @@ function loadUsers() {
       info.appendChild(s);
       d.appendChild(av);
       d.appendChild(info);
-      d.onclick = () => openChat(u);
+      d.onclick = () => openChat({ ...u, uid: peerUid });
       list.appendChild(d);
     });
     if (!found) {
@@ -304,11 +364,11 @@ function loadUsers() {
 function renderMessage(m, key) {
   if (!m) return true;
   if (key) {
-    if (renderedMsgKeys.has(key)) return m.from === myPhone;
+    if (renderedMsgKeys.has(key)) return m.fromUid === myUid;
     renderedMsgKeys.add(key);
   }
   const div = document.createElement('div');
-  const isMe = m.from === myPhone;
+  const isMe = m.fromUid === myUid;
   div.className = 'msg ' + (isMe ? 'me' : 'other');
   if (m.type === 'voice' && isSafeAudio(m.audio)) {
     const a = document.createElement('audio');
@@ -329,15 +389,14 @@ function renderMessage(m, key) {
 }
 
 function openChat(u) {
-  currentTo = sanitizePhone(u.phone);
-  if (!currentTo) return;
-  const show = u.name || 'مستخدم';
-  const ids = [String(myPhone), String(currentTo)].sort();
-  currentChatId = ids.join('_');
+  currentToUid = String(u.uid || '');
+  if (!currentToUid || !myUid) return;
+  currentChatId = makeChatId(myUid, currentToUid);
+  openedAt = Date.now();
 
   document.getElementById('home').style.display = 'none';
   document.getElementById('chatPage').style.display = 'flex';
-  document.getElementById('chatName').textContent = show;
+  document.getElementById('chatName').textContent = u.name || 'مستخدم';
   document.getElementById('chatStatus').textContent = u.online ? 'متصل' : formatLastSeen(u.last);
   document.getElementById('msgs').innerHTML = '';
   renderedMsgKeys.clear();
@@ -345,7 +404,7 @@ function openChat(u) {
   if (!db) return;
 
   if (peerRef) peerRef.off();
-  peerRef = db.ref('users/' + currentTo);
+  peerRef = db.ref('users/' + currentToUid);
   peerRef.on('value', snap => {
     const peer = snap.val();
     if (!peer) {
@@ -358,14 +417,13 @@ function openChat(u) {
 
   if (chatRef) chatRef.off();
   chatRef = db.ref('private/' + currentChatId).limitToLast(200);
-  const openedAt = Date.now();
-
   chatRef.on('child_added', snap => {
     const m = snap.val();
     if (!m) return;
     const isNew = !renderedMsgKeys.has(snap.key);
     const isMe = renderMessage(m, snap.key);
-    if (isNew && !isMe && Number(m.createdAt || 0) > openedAt - 1500) {
+    const msgTime = Number(m.createdAt || 0);
+    if (isNew && !isMe && msgTime > 0 && msgTime >= openedAt - 2000) {
       playSound('receive');
     }
   });
@@ -375,7 +433,7 @@ function back() {
   if (chatRef) { chatRef.off(); chatRef = null; }
   if (peerRef) { peerRef.off(); peerRef = null; }
   currentChatId = '';
-  currentTo = '';
+  currentToUid = '';
   renderedMsgKeys.clear();
   document.getElementById('chatPage').style.display = 'none';
   document.getElementById('home').style.display = 'flex';
@@ -384,17 +442,16 @@ function back() {
 function send() {
   const inp = document.getElementById('text');
   const t = inp.value.trim();
-  if (!t || !currentChatId) return;
-  const now = new Date();
-  const time = now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0');
+  if (!t || !currentChatId || !myUid) return;
   if (db) {
     db.ref('private/' + currentChatId).push({
-      from: myPhone,
-      to: currentTo,
+      fromUid: myUid,
+      toUid: currentToUid,
+      fromPhone: myPhone,
       text: t,
-      time,
+      time: formatTimeNow(),
       type: 'text',
-      createdAt: Date.now()
+      createdAt: firebase.database.ServerValue.TIMESTAMP
     });
   }
   playSound('send');
@@ -402,7 +459,7 @@ function send() {
 }
 
 async function toggleVoice() {
-  if (!currentChatId) { alert('افتح محادثة أولاً'); return; }
+  if (!currentChatId || !myUid) { alert('افتح محادثة أولاً'); return; }
   if (isStoppingVoice) return;
 
   if (!isRecording) {
@@ -416,6 +473,9 @@ async function toggleVoice() {
       audioChunks = [];
       mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
       mediaRecorder.onstop = () => {
+        if (mediaRecorder && mediaRecorder.stream) {
+          mediaRecorder.stream.getTracks().forEach(t => t.stop());
+        }
         const rawMime = (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm';
         const cleanMime = rawMime.split(';')[0] || 'audio/webm';
         const blob = new Blob(audioChunks, { type: cleanMime });
@@ -426,16 +486,15 @@ async function toggleVoice() {
         }
         const reader = new FileReader();
         reader.onloadend = () => {
-          const now = new Date();
-          const time = now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0');
           if (db && currentChatId && isSafeAudio(reader.result)) {
             db.ref('private/' + currentChatId).push({
-              from: myPhone,
-              to: currentTo,
+              fromUid: myUid,
+              toUid: currentToUid,
+              fromPhone: myPhone,
               audio: reader.result,
-              time,
+              time: formatTimeNow(),
               type: 'voice',
-              createdAt: Date.now()
+              createdAt: firebase.database.ServerValue.TIMESTAMP
             });
           }
           playSound('send');
@@ -454,9 +513,6 @@ async function toggleVoice() {
   } else {
     isStoppingVoice = true;
     try { mediaRecorder.stop(); } catch (e) { isStoppingVoice = false; }
-    if (mediaRecorder && mediaRecorder.stream) {
-      mediaRecorder.stream.getTracks().forEach(t => t.stop());
-    }
     isRecording = false;
     document.getElementById('micBtn').classList.remove('rec');
     document.getElementById('recHint').style.display = 'none';
